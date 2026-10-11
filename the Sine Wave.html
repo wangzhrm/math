@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Unit Circle and the Sine Wave</title>
+<title>Trigonometric Functions: Sine, Cosine, and Tangent</title>
 <style>
 :root{--bg:#fafaf7;--fg:#1f2430;--muted:#8a8f9c;--grid:#e3e4e0;--card:#fff;--blue:#2563eb;--red:#e11d48;--green:#059669;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -14,6 +14,9 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-
 main{max-width:1100px;margin:0 auto;padding:16px}
 h1{font-size:1.3rem;margin:4px 0 4px}
 p.sub{margin:0 0 12px;color:var(--muted);font-size:.9rem}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tab{padding:8px 16px;border-radius:8px;border:1px solid var(--grid);background:var(--card);color:var(--fg);cursor:pointer;font-weight:600}
+.tab.active{background:var(--blue);color:#fff;border-color:var(--blue)}
 .card{background:var(--card);border:1px solid var(--grid);border-radius:12px;padding:8px}
 canvas{display:block;width:100%;touch-action:none;cursor:grab}
 .panel{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-top:12px}
@@ -21,22 +24,30 @@ canvas{display:block;width:100%;touch-action:none;cursor:grab}
 .read b{color:var(--red)}
 .read .s{color:var(--blue)}
 input[type=range]{flex:1;min-width:160px}
-button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--grid);background:var(--card);color:var(--fg);cursor:pointer}
+button.action-btn{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--grid);background:var(--card);color:var(--fg);cursor:pointer}
 </style>
 </head>
 <body>
 <main>
-<h1>Why is the sine function a wave?</h1>
-<p class="sub">Drag the red point around the unit circle. Its height (sin θ) is carried across to the graph on the right.</p>
+<h1>Trigonometric Functions on the Unit Circle</h1>
+<p class="sub" id="sub-text">Drag the red point around the unit circle. Its height (sin θ) is carried across to the graph on the right.</p>
+
+<div class="tabs">
+  <button class="tab active" data-func="sin">Sine (sin x)</button>
+  <button class="tab" data-func="cos">Cosine (cos x)</button>
+  <button class="tab" data-func="tan">Tangent (tan x)</button>
+</div>
+
 <div class="card"><canvas id="c"></canvas></div>
 <div class="panel">
-  <div class="read">θ = <b id="rt">0</b> rad (<span id="dg">0°</span>) &nbsp; sin θ = <b class="s" id="sv">0.000</b></div>
+  <div class="read" id="readout">θ = <b id="rt">0</b> rad (<span id="dg">0°</span>) &nbsp; sin θ = <b class="s" id="sv">0.000</b></div>
   <input type="range" id="sl" min="0" max="6.2832" step="0.001" value="0" aria-label="angle">
-  <button id="pl">▶ Play</button>
+  <button class="action-btn" id="pl">▶ Play</button>
 </div>
 </main>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let currentFunc='sin'; 
 let th=Math.PI/6,W,H,R,cx,cy,x0,gw,playing=false,drag=false,last=0;
 const TAU=Math.PI*2;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -47,79 +58,232 @@ function resize(){
   cv.style.height=H+'px';cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
   R=Math.min(H/2-26,W*0.19);cx=R+34;cy=H/2;x0=cx+R+44;gw=W-x0-26;draw();
 }
-function fmt(t){ // pi-fraction labels
+
+function fmt(t){
+  if(currentFunc==='tan'){
+    const m={0:'-π/2',1:'-π/4',2:'0',3:'π/4',4:'π/2'};return m[t];
+  }
   const m={0:'0',1:'π/2',2:'π',3:'3π/2',4:'2π'};return m[t];
 }
+
 function line(x1,y1,x2,y2,col,w,dash){
   ctx.beginPath();ctx.setLineDash(dash||[]);ctx.strokeStyle=col;ctx.lineWidth=w||1;
   ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
 }
+
 function draw(){
   const fg=css('--fg'),mu=css('--muted'),gr=css('--grid'),bl=css('--blue'),rd=css('--red'),gn=css('--green');
   ctx.clearRect(0,0,W,H);ctx.font='12px system-ui,sans-serif';
-  const px=cx+R*Math.cos(th),py=cy-R*Math.sin(th);
-  const gx=x0+th/TAU*gw,gy=py;
-  // circle axes + circle
+
+  let px, py, gx, gy;
+
+  if(currentFunc==='sin'){
+    px=cx+R*Math.cos(th); py=cy-R*Math.sin(th);
+    gx=x0+(th/TAU)*gw; gy=py;
+  } else if(currentFunc==='cos'){
+    px=cx+R*Math.cos(th); py=cy-R*Math.sin(th);
+    gx=x0+(th/TAU)*gw; gy=cy-R*Math.cos(th);
+  } else { 
+    px=cx+R*Math.cos(th); py=cy-R*Math.sin(th);
+    const tNorm = (th - (-Math.PI/2)) / Math.PI; 
+    gx=x0 + tNorm * gw;
+    const tanVal = Math.tan(th);
+    gy=cy - Math.max(-R*2.5, Math.min(R*2.5, tanVal*R));
+  }
+
+  // Circle axes + circle
   line(cx-R-18,cy,cx+R+18,cy,mu,1);line(cx,cy-R-18,cx,cy+R+18,mu,1);
   ctx.beginPath();ctx.strokeStyle=fg;ctx.lineWidth=1.5;ctx.arc(cx,cy,R,0,TAU);ctx.stroke();
   ctx.fillStyle=mu;ctx.textAlign='left';ctx.fillText('1',cx+R+4,cy+14);ctx.fillText('1',cx+5,cy-R+12);
-  // graph axes and grid
+
+  // Graph axes and grid
   for(let i=0;i<=4;i++){const x=x0+i*gw/4;line(x,cy-R-8,x,cy+R+8,gr,1);
     ctx.fillStyle=mu;ctx.textAlign='center';ctx.fillText(fmt(i),x,cy+R+24);}
-  [-1,1].forEach(v=>{line(x0,cy-v*R,x0+gw,cy-v*R,gr,1);ctx.textAlign='right';ctx.fillStyle=mu;ctx.fillText(v,x0-6,cy-v*R+4)});
+  
+  if(currentFunc==='tan'){
+    [-2,-1,1,2].forEach(v=>{
+      const yPos=cy-v*R/2;
+      if(yPos > cy-R-14 && yPos < cy+R+14){
+        line(x0,yPos,x0+gw,yPos,gr,1);
+        ctx.textAlign='right';ctx.fillStyle=mu;ctx.fillText(v,x0-6,yPos+4);
+      }
+    });
+    line(x0,cy-R-14,x0,cy+R+14,rd,1.5,[2,2]);
+    line(x0+gw,cy-R-14,x0+gw,cy+R+14,rd,1.5,[2,2]);
+  } else {
+    [-1,1].forEach(v=>{line(x0,cy-v*R,x0+gw,cy-v*R,gr,1);ctx.textAlign='right';ctx.fillStyle=mu;ctx.fillText(v,x0-6,cy-v*R+4)});
+  }
+
   line(x0-6,cy,x0+gw+10,cy,mu,1);line(x0,cy-R-14,x0,cy+R+14,mu,1);
-  ctx.textAlign='left';ctx.fillStyle=mu;ctx.fillText('y = sin x',x0+gw-58,cy-R-4);
-  // full faint curve
-  ctx.beginPath();ctx.strokeStyle=gr;ctx.lineWidth=2;
-  for(let i=0;i<=240;i++){const t=i/240*TAU,x=x0+i/240*gw,y=cy-R*Math.sin(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
-  ctx.stroke();
-  // traced portion
-  ctx.beginPath();ctx.strokeStyle=bl;ctx.lineWidth=3;
-  const n=Math.max(2,Math.round(th/TAU*240));
-  for(let i=0;i<=n;i++){const t=th*i/n,x=x0+t/TAU*gw,y=cy-R*Math.sin(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
-  ctx.stroke();
-  // angle arc, terminal side, sin segment
-  ctx.beginPath();ctx.strokeStyle=rd;ctx.lineWidth=1.5;ctx.arc(cx,cy,R*0.25,0,-th,true);ctx.stroke();
-  line(cx,cy,px,py,rd,2.5);
-  line(px,py,px,cy,bl,3);
-  ctx.fillStyle=bl;ctx.textAlign='left';
-  if(Math.abs(py-cy)>16)ctx.fillText('sin θ',px+(Math.cos(th)>=0?6:-40),(py+cy)/2);
-  // dotted connector to graph
-  line(px,py,gx,gy,rd,1.5,[5,5]);
-  line(gx,gy,gx,cy,mu,1,[3,4]);
-  // points
+  ctx.textAlign='left';ctx.fillStyle=mu;
+  ctx.fillText(currentFunc==='sin'?'y = sin x':(currentFunc==='cos'?'y = cos x':'y = tan x'),x0+gw-58,cy-R-4);
+
+  // Curves
+  if(currentFunc==='sin'){
+    ctx.beginPath();ctx.strokeStyle=gr;ctx.lineWidth=2;
+    for(let i=0;i<=240;i++){const t=i/240*TAU,x=x0+i/240*gw,y=cy-R*Math.sin(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke();
+
+    ctx.beginPath();ctx.strokeStyle=bl;ctx.lineWidth=3;
+    const n=Math.max(2,Math.round(th/TAU*240));
+    for(let i=0;i<=n;i++){const t=th*i/n,x=x0+t/TAU*gw,y=cy-R*Math.sin(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke();
+  } else if(currentFunc==='cos'){
+    ctx.beginPath();ctx.strokeStyle=gr;ctx.lineWidth=2;
+    for(let i=0;i<=240;i++){const t=i/240*TAU,x=x0+i/240*gw,y=cy-R*Math.cos(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke();
+
+    ctx.beginPath();ctx.strokeStyle=bl;ctx.lineWidth=3;
+    const n=Math.max(2,Math.round(th/TAU*240));
+    for(let i=0;i<=n;i++){const t=th*i/n,x=x0+t/TAU*gw,y=cy-R*Math.cos(t);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke();
+  } else { 
+    ctx.beginPath();ctx.strokeStyle=gr;ctx.lineWidth=2;
+    for(let i=0;i<=240;i++){
+      const t = -Math.PI/2 + 0.05 + (i/240)*(Math.PI - 0.1);
+      const x = x0 + (i/240)*gw;
+      const y = cy - Math.max(-R*2.5, Math.min(R*2.5, Math.tan(t)*R));
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+
+    ctx.beginPath();ctx.strokeStyle=bl;ctx.lineWidth=3;
+    const n=Math.max(2,Math.round((th - (-Math.PI/2))/Math.PI * 240));
+    for(let i=0;i<=n;i++){
+      const t = -Math.PI/2 + 0.001 + i/240*(Math.PI - 0.002);
+      if(t > th) break;
+      const tNorm = (t - (-Math.PI/2)) / Math.PI;
+      const x = x0 + tNorm * gw;
+      const y = cy - Math.max(-R*2.5, Math.min(R*2.5, Math.tan(t)*R));
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  // Geometric indicators
+  ctx.beginPath();ctx.strokeStyle=rd;ctx.lineWidth=1.5;
+  if(currentFunc==='tan'){
+    ctx.arc(cx,cy,R*0.25,0,-th,th<0);
+    ctx.stroke();
+    line(cx,cy,px,py,rd,2.5);
+    const tanVal = Math.tan(th);
+    const tanY = cy - tanVal * R;
+    line(cx+R, cy, cx+R, tanY, bl, 3);
+    line(px, py, cx+R, tanY, rd, 1.5, [3,3]);
+    line(cx+R, tanY, gx, gy, rd, 1.5, [5,5]);
+  } else {
+    ctx.arc(cx,cy,R*0.25,0,-th,true);ctx.stroke();
+    line(cx,cy,px,py,rd,2.5);
+    if(currentFunc==='sin'){
+      line(px,py,px,cy,bl,3);
+      line(px,py,gx,gy,rd,1.5,[5,5]);
+      line(gx,gy,gx,cy,mu,1,[3,4]);
+    } else {
+      line(cx,cy,px,cy,bl,3);
+      line(px,py,gx,gy,rd,1.5,[5,5]);
+      line(gx,gy,x0,gy,mu,1,[3,4]);
+    }
+  }
+
+  // Points
   ctx.beginPath();ctx.fillStyle=rd;ctx.arc(px,py,8,0,TAU);ctx.fill();
   ctx.beginPath();ctx.fillStyle=rd;ctx.arc(gx,gy,6,0,TAU);ctx.fill();
-  // labels on graph
-  const s=Math.sin(th);ctx.fillStyle=fg;ctx.textAlign='center';
-  const lbl=`(${th.toFixed(2)}, ${s.toFixed(2)})`;
-  ctx.fillText(lbl,Math.min(Math.max(gx,x0+40),x0+gw-30),gy+(s>=0?-14:22));
-  ctx.fillStyle=gn;ctx.fillText('x = '+th.toFixed(2),gx,cy+(s>=0?16:-8));
-  // readouts
-  document.getElementById('rt').textContent=th.toFixed(3);
-  document.getElementById('dg').textContent=(th*180/Math.PI).toFixed(1)+'°';
-  document.getElementById('sv').textContent=s.toFixed(3);
+
+  let currentVal = currentFunc==='sin'?Math.sin(th):(currentFunc==='cos'?Math.cos(th):Math.tan(th));
+  ctx.fillStyle=fg;ctx.textAlign='center';
+  const lbl=`(${th.toFixed(2)}, ${currentVal.toFixed(2)})`;
+  ctx.fillText(lbl,Math.min(Math.max(gx,x0+40),x0+gw-30),gy+(currentVal>=0?-14:22));
+  ctx.fillStyle=gn;ctx.fillText('x = '+th.toFixed(2),gx,cy+(currentVal>=0?16:-8));
+
+  const readoutEl = document.getElementById('readout');
+  const funcSymbol = currentFunc==='sin' ? 'sin θ' : (currentFunc==='cos' ? 'cos θ' : 'tan θ');
+  readoutEl.innerHTML = `θ = <b id="rt">${th.toFixed(3)}</b> rad (<span id="dg">${(th*180/Math.PI).toFixed(1)}°</span>) &nbsp; ${funcSymbol} = <b class="s" id="sv">${currentVal.toFixed(3)}</b>`;
   document.getElementById('sl').value=th;
 }
+
+function updateSliderBounds(){
+  const sl = document.getElementById('sl');
+  if(currentFunc==='tan'){
+    sl.min = -Math.PI/2 + 0.02;
+    sl.max = Math.PI/2 - 0.02;
+    sl.step = 0.001;
+    if(th < sl.min || th > sl.max) th = 0;
+  } else {
+    sl.min = 0;
+    sl.max = TAU;
+    sl.step = 0.001;
+  }
+}
+
 function setFromPointer(e){
   const r=cv.getBoundingClientRect(),x=e.clientX-r.left-cx,y=cy-(e.clientY-r.top);
-  let a=Math.atan2(y,x);if(a<0)a+=TAU;th=a;draw();
+  let a=Math.atan2(y,x);
+  if(currentFunc==='tan'){
+    if(a > Math.PI/2 && a <= Math.PI) a = Math.PI/2 - 0.02;
+    if(a < -Math.PI/2 && a >= -Math.PI) a = -Math.PI/2 + 0.02;
+    if(a > Math.PI) a -= TAU;
+    th = Math.max(-Math.PI/2 + 0.02, Math.min(Math.PI/2 - 0.02, a));
+  } else {
+    if(a<0)a+=TAU;th=a;
+  }
+  draw();
 }
+
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect();
-  if(e.clientX-r.left>x0-20)return; // only start on the circle side
-  drag=true;playing=false;pl.textContent='▶ Play';cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';setFromPointer(e);
+  if(e.clientX-r.left>x0-20)return;
+  drag=true;playing=false;document.getElementById('pl').textContent='▶ Play';cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';setFromPointer(e);
 });
 cv.addEventListener('pointermove',e=>{if(drag)setFromPointer(e)});
 ['pointerup','pointercancel'].forEach(k=>cv.addEventListener(k,()=>{drag=false;cv.style.cursor='grab'}));
+
 const sl=document.getElementById('sl'),pl=document.getElementById('pl');
 sl.addEventListener('input',()=>{th=parseFloat(sl.value);draw()});
-pl.addEventListener('click',()=>{playing=!playing;pl.textContent=playing?'⏸ Pause':'▶ Play';last=0;if(playing)requestAnimationFrame(tick)});
+pl.addEventListener('click',()=>{
+  playing=!playing;pl.textContent=playing?'⏸ Pause':'▶ Play';last=0;
+  if(playing)requestAnimationFrame(tick);
+});
+
 function tick(t){
-  if(!playing)return;if(last)th=(th+(t-last)/1000*0.9)%TAU;last=t;draw();requestAnimationFrame(tick);
+  if(!playing)return;
+  if(last){
+    const speed = currentFunc==='tan' ? 0.4 : 0.9;
+    th+=(t-last)/1000*speed;
+    const limits = currentFunc==='tan' ? {min: -Math.PI/2+0.02, max: Math.PI/2-0.02} : {min: 0, max: TAU};
+    if(th > limits.max){
+      if(currentFunc==='tan') th = limits.min;
+      else th = th % TAU;
+    }
+  }
+  last=t;draw();requestAnimationFrame(tick);
 }
+
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',e=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    currentFunc = tab.getAttribute('data-func');
+    playing = false; pl.textContent='▶ Play';
+    
+    const subText = document.getElementById('sub-text');
+    if(currentFunc==='sin'){
+      subText.textContent = "Drag the red point around the unit circle. Its height (sin θ) is carried across to the graph on the right.";
+      th = Math.PI/6;
+    } else if(currentFunc==='cos'){
+      subText.textContent = "Drag the red point around the unit circle. Its horizontal displacement (cos θ) is carried across to the graph on the right.";
+      th = Math.PI/6;
+    } else {
+      subText.textContent = "Drag the red point on the right side of the unit circle from -π/2 to π/2. Its tangent length (tan θ) forms the wave with vertical asymptotes.";
+      th = 0;
+    }
+    updateSliderBounds();
+    resize();
+  });
+});
+
 window.addEventListener('resize',resize);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+updateSliderBounds();
 resize();
 </script>
 </body>
