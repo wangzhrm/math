@@ -344,6 +344,15 @@ async function api(action, payload = {}) {
     return json.data;
 }
 
+function safeTypeset(nodes) {
+    try {
+        if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
+            const p = nodes ? MathJax.typesetPromise(nodes) : MathJax.typesetPromise();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+    } catch (e) { /* MathJax still loading; it will typeset on startup */ }
+}
+
 let chapters = [];
 let knowledgeBase = [];
 let allQuestions = [];
@@ -466,7 +475,7 @@ function renderUI() {
         lib.appendChild(section);
     });
 
-    if (window.MathJax) MathJax.typesetPromise();
+    safeTypeset();
 }
 
 // --- Select-to-print handlers ---
@@ -493,9 +502,7 @@ window.updatePreview = () => {
     const input = document.getElementById('latexInput').value;
     const preview = document.getElementById('latexPreview');
     preview.innerHTML = input;
-    if (window.MathJax) {
-        MathJax.typesetPromise([preview]);
-    }
+    safeTypeset([preview]);
 };
 
 window.openQuestionFocus = (kId) => {
@@ -522,9 +529,7 @@ window.openQuestionFocus = (kId) => {
 
     document.getElementById('questionModal').style.display = 'flex';
 
-    if (window.MathJax) {
-        MathJax.typesetPromise([listContainer, document.getElementById('modalKnowledgeContext')]);
-    }
+    safeTypeset([listContainer, document.getElementById('modalKnowledgeContext')]);
 };
 
 window.openQuestionEditModal = (qId, parentKId) => {
@@ -568,7 +573,7 @@ window.toggleSolution = (btn) => {
     const isHidden = sol.style.display === 'none' || sol.style.display === '';
     sol.style.display = isHidden ? 'block' : 'none';
     btn.innerText = isHidden ? 'Hide Solution' : 'View Solution';
-    if (isHidden && window.MathJax) MathJax.typesetPromise([sol]);
+    if (isHidden) safeTypeset([sol]);
 };
 
 window.closeQuestionModal = () => document.getElementById('questionModal').style.display = 'none';
