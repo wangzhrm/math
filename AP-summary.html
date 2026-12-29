@@ -376,8 +376,11 @@ async function fetchData() {
     const allCats = data.categories || [];
     const root = allCats.find(c => c.name?.toLowerCase().includes("chapter"));
     if (root) {
-        chapters = allCats.filter(c => c.parent === root.id)
-            .sort((a, b) => (a.order || 0) - (b.order || 0));
+        const rootId = root._id ?? root.id;
+        chapters = allCats.filter(c => {
+            const pid = (c.parent && typeof c.parent === 'object') ? (c.parent._id ?? c.parent.id) : c.parent;
+            return pid === rootId;
+        }).sort((a, b) => (a.order || 0) - (b.order || 0));
     }
 
     knowledgeBase = (data.knowledge || []).sort((a, b) => (a.order || 0) - (b.order || 0));
