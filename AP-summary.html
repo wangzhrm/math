@@ -325,21 +325,24 @@ body.selection-mode .do-print-btn { display: inline-block; }
     </div>
 </div>
 
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+<script>
+// ===== CloudBase PostgreSQL API (via CloudBase HTTP gateway + SCF function) =====
+// Data lives in CloudBase PG tables prefixed with apsummary_:
+//   apsummary_category, apsummary_knowledge, apsummary_math_question
+const AP_SUMMARY_API = "https://civil-prawn-d0gflguvzee35fad8-1395372774.ap-shanghai.app.tcloudbase.com/apsummary-api";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyA9ku4gWV0D08ugIETMevoLBNeft4hNWUk",
-  authDomain: "ap-math-8783b.firebaseapp.com",
-  projectId: "ap-math-8783b",
-  storageBucket: "ap-math-8783b.firebasestorage.app",
-  messagingSenderId: "357604958030",
-  appId: "1:357604958030:web:b4bcd12bc9cccfefd6081f"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+async function api(action, payload = {}) {
+    const res = await fetch(AP_SUMMARY_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, payload })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.code !== 0) {
+        throw new Error(json.message || `HTTP ${res.status}`);
+    }
+    return json.data;
+}
 
 let chapters = [];
 let knowledgeBase = [];
@@ -348,50 +351,51 @@ let selectedChapterIds = new Set();
 let filtersInitialized = false;
 
 async function init() {
-    await fetchData();
-    generateChapterCheckboxes();
-    renderUI();
+    try {
+        await fetchData();
+        generateChapterCheckboxes();
+        renderUI();
+    } catch (err) {
+        console.error("Failed to load data from CloudBase:", err);
+        document.getElementById('knowledgeLibrary').innerHTML =
+            `<div class="chapter-section"><div class="chapter-banner" style="color:var(--danger)">Failed to load data from CloudBase</div><div style="padding:20px">${String(err.message || err)}</div></div>`;
+    }
 }
 
 async function fetchData() {
-    const catSnap = await getDocs(collection(db, "Category"));
-    const allCats = catSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const data = await api('loadAll');
+    const allCats = data.categories || [];
     const root = allCats.find(c => c.name?.toLowerCase().includes("chapter"));
-    
     if (root) {
-        chapters = allCats.filter(c => {
-            const pid = (c.parent && typeof c.parent === 'object') ? c.parent.id : c.parent;
-            return pid === root.id;
-        }).sort((a, b) => (a.order || 0) - (b.order || 0));
+        chapters = allCats.filter(c => c.parent === root.id)
+            .sort((a, b) => (a.order || 0) - (b.order || 0));
     }
 
-    const knoSnap = await getDocs(collection(db, "Knowledge"));
-    knowledgeBase = knoSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (a.order||0) - (b.order||0));
+    knowledgeBase = (data.knowledge || []).sort((a, b) => (a.order || 0) - (b.order || 0));
+    allQuestions = data.questions || [];
 
-    const qSnap = await getDocs(collection(db, "MathQuestion"));
-    allQuestions = qSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-    document.getElementById('chapSelect').innerHTML = chapters.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    document.getElementById('chapSelect').innerHTML = chapters
+        .map(c => `<option value="${c._id}">${c.name}</option>`).join('');
 }
 
 function generateChapterCheckboxes() {
     const container = document.getElementById('chapterFilterList');
     container.innerHTML = "";
-    
-    const activeChapters = chapters.filter(chap => 
-        knowledgeBase.some(k => k.categoryId === chap.id)
+
+    const activeChapters = chapters.filter(chap =>
+        knowledgeBase.some(k => k.categoryId === chap._id)
     );
 
     activeChapters.forEach(chap => {
         if (!filtersInitialized) {
-            selectedChapterIds.add(chap.id);
+            selectedChapterIds.add(chap._id);
         }
 
         const label = document.createElement('label');
         label.className = "filter-label";
-        const isChecked = selectedChapterIds.has(chap.id) ? 'checked' : '';
-        label.innerHTML = `<input type="checkbox" class="chap-filter-cb" value="${chap.id}" ${isChecked}> ${chap.name}`;
-        
+        const isChecked = selectedChapterIds.has(chap._id) ? 'checked' : '';
+        label.innerHTML = `<input type="checkbox" class="chap-filter-cb" value="${chap._id}" ${isChecked}> ${chap.name}`;
+
         label.querySelector('input').addEventListener('change', (e) => {
             if (e.target.checked) selectedChapterIds.add(e.target.value);
             else selectedChapterIds.delete(e.target.value);
@@ -419,42 +423,42 @@ function renderUI() {
 
     const counts = {};
     knowledgeBase.forEach(k => {
-        counts[k.id] = allQuestions.filter(q => q.knowledgeIds?.includes(k.id)).length;
+        counts[k._id] = allQuestions.filter(q => q.knowledgeIds?.includes(k._id)).length;
     });
     const maxCount = Math.max(...Object.values(counts), 1);
 
     chapters.forEach(chap => {
-        if (!selectedChapterIds.has(chap.id)) return;
+        if (!selectedChapterIds.has(chap._id)) return;
 
-        const items = knowledgeBase.filter(k => k.categoryId === chap.id);
+        const items = knowledgeBase.filter(k => k.categoryId === chap._id);
         if (items.length === 0) return;
 
         const section = document.createElement('div');
         section.className = "chapter-section";
-        section.id = `sec-${chap.id}`;
+        section.id = `sec-${chap._id}`;
 
         let itemsHtml = items.map(item => {
-            const linkedCount = counts[item.id] || 0;
+            const linkedCount = counts[item._id] || 0;
             const percentage = (linkedCount / maxCount) * 100;
             const barStyle = `background: linear-gradient(to right, #e6f7ff ${percentage}%, transparent ${percentage}%);`;
 
             return `
-            <div class="knowledge-item" id="item-${item.id}" style="${barStyle}">
-                <input type="checkbox" class="print-checkbox item-check" data-chap="${chap.id}" onchange="syncPrintClass('${item.id}')">
+            <div class="knowledge-item" id="item-${item._id}" style="${barStyle}">
+                <input type="checkbox" class="print-checkbox item-check" data-chap="${chap._id}" onchange="syncPrintClass('${item._id}')">
                 <div class="content-display">${item.latex}</div>
                 <div class="item-actions">
-                    <button class="action-btn q-btn" onclick="openQuestionFocus('${item.id}')">Q (${linkedCount})</button>
-                    <button class="action-btn" onclick="moveItem('${item.id}', -1)">↑</button>
-                    <button class="action-btn" onclick="moveItem('${item.id}', 1)">↓</button>
-                    <button class="action-btn" onclick="openEditModal('${item.id}')">Edit</button>
-                    <button class="action-btn" style="color:var(--danger)" onclick="deleteItem('${item.id}')">Del</button>
+                    <button class="action-btn q-btn" onclick="openQuestionFocus('${item._id}')">Q (${linkedCount})</button>
+                    <button class="action-btn" onclick="moveItem('${item._id}', -1)">↑</button>
+                    <button class="action-btn" onclick="moveItem('${item._id}', 1)">↓</button>
+                    <button class="action-btn" onclick="openEditModal('${item._id}')">Edit</button>
+                    <button class="action-btn" style="color:var(--danger)" onclick="deleteItem('${item._id}')">Del</button>
                 </div>
             </div>`;
         }).join('');
 
         section.innerHTML = `
             <div class="chapter-banner">
-                <input type="checkbox" class="print-checkbox chapter-check" onchange="toggleChapterItems('${chap.id}', this.checked)">
+                <input type="checkbox" class="print-checkbox chapter-check" onchange="toggleChapterItems('${chap._id}', this.checked)">
                 ${chap.name}
             </div>
             <div class="knowledge-container">${itemsHtml}</div>
@@ -495,11 +499,11 @@ window.updatePreview = () => {
 };
 
 window.openQuestionFocus = (kId) => {
-    const knowledge = knowledgeBase.find(k => k.id === kId);
+    const knowledge = knowledgeBase.find(k => k._id === kId);
     const linkedQs = allQuestions.filter(q => q.knowledgeIds?.includes(kId));
     document.getElementById('modalKnowledgeContext').innerHTML = `Focusing on: ${knowledge.latex}`;
     const listContainer = document.getElementById('modalQuestionList');
-    
+
     if (linkedQs.length === 0) {
         listContainer.innerHTML = "<p>No questions currently linked to this concept.</p>";
     } else {
@@ -507,7 +511,7 @@ window.openQuestionFocus = (kId) => {
         <div class="q-focus-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom:10px;">
                 <span style="font-weight:bold; color:#888;">Question ${idx + 1}</span>
-                <button class="action-btn" onclick="openQuestionEditModal('${q.id}', '${kId}')">Edit Code</button>
+                <button class="action-btn" onclick="openQuestionEditModal('${q._id}', '${kId}')">Edit Code</button>
             </div>
             <div class="q-text">${q.latexQuestion}</div>
             <button class="sol-btn" onclick="toggleSolution(this)">View Solution</button>
@@ -515,22 +519,21 @@ window.openQuestionFocus = (kId) => {
         </div>
         `).join('');
     }
-    
+
     document.getElementById('questionModal').style.display = 'flex';
-    
+
     if (window.MathJax) {
         MathJax.typesetPromise([listContainer, document.getElementById('modalKnowledgeContext')]);
     }
 };
 
 window.openQuestionEditModal = (qId, parentKId) => {
-    const q = allQuestions.find(item => item.id === qId);
+    const q = allQuestions.find(item => item._id === qId);
     if (!q) return;
-    
+
     document.getElementById('editQuestionId').value = qId;
     document.getElementById('qLatexInput').value = q.latexQuestion || "";
     document.getElementById('qSolInput').value = q.latexSolution || "";
-    // Store parent KId to refresh the view correctly later
     document.getElementById('questionEditModal').setAttribute('data-parent-kid', parentKId);
     document.getElementById('questionEditModal').style.display = 'flex';
 };
@@ -544,22 +547,19 @@ window.saveQuestionData = async () => {
     const latexQuestion = document.getElementById('qLatexInput').value;
     const latexSolution = document.getElementById('qSolInput').value;
     const parentKId = document.getElementById('questionEditModal').getAttribute('data-parent-kid');
-    
+
     try {
-        await updateDoc(doc(db, "MathQuestion", id), { 
-            latexQuestion: latexQuestion,
-            latexSolution: latexSolution 
-        });
-        
+        await api('saveQuestion', { id, latexQuestion, latexSolution });
+
         closeQuestionEditModal();
-        await fetchData(); 
-        // Refresh the underlying UI and the Question Focus view
+        await fetchData();
         renderUI();
-        if(parentKId) openQuestionFocus(parentKId);
-        
+        if (parentKId) openQuestionFocus(parentKId);
+
         alert("Question code updated!");
     } catch (e) {
         console.error("Error updating question: ", e);
+        alert("Error updating question: " + (e.message || e));
     }
 };
 
@@ -582,7 +582,7 @@ window.openAddModal = () => {
 };
 
 window.openEditModal = (id) => {
-    const item = knowledgeBase.find(k => k.id === id);
+    const item = knowledgeBase.find(k => k._id === id);
     document.getElementById('editTargetId').value = id;
     document.getElementById('latexInput').value = item.latex;
     document.getElementById('chapSelect').value = item.categoryId;
@@ -594,25 +594,34 @@ window.saveData = async () => {
     const id = document.getElementById('editTargetId').value;
     const latex = document.getElementById('latexInput').value;
     const catId = document.getElementById('chapSelect').value;
-    if (id) await updateDoc(doc(db, "Knowledge", id), { latex, categoryId: catId });
-    else await addDoc(collection(db, "Knowledge"), { latex, categoryId: catId, order: knowledgeBase.length, createdAt: new Date() });
-    closeEditModal();
-    await init();
+    try {
+        await api('saveKnowledge', { id, latex, categoryId: catId, order: knowledgeBase.length });
+        closeEditModal();
+        await init();
+    } catch (e) {
+        console.error("Error saving knowledge: ", e);
+        alert("Error saving: " + (e.message || e));
+    }
 };
 
 window.deleteItem = async (id) => {
     if (confirm("Delete this?")) {
-        await deleteDoc(doc(db, "Knowledge", id));
-        await init();
+        try {
+            await api('deleteKnowledge', { id });
+            await init();
+        } catch (e) {
+            console.error("Error deleting knowledge: ", e);
+            alert("Error deleting: " + (e.message || e));
+        }
     }
 };
 
 window.moveItem = async (id, dir) => {
-    const item = knowledgeBase.find(k => k.id === id);
+    const item = knowledgeBase.find(k => k._id === id);
     if (!item) return;
 
     const chapterItems = knowledgeBase.filter(k => k.categoryId === item.categoryId);
-    const idx = chapterItems.findIndex(k => k.id === id);
+    const idx = chapterItems.findIndex(k => k._id === id);
     const targetIdx = idx + dir;
 
     if (targetIdx < 0 || targetIdx >= chapterItems.length) return;
@@ -626,9 +635,18 @@ window.moveItem = async (id, dir) => {
         swapOrder = targetIdx;
     }
 
-    await updateDoc(doc(db, "Knowledge", item.id), { order: swapOrder });
-    await updateDoc(doc(db, "Knowledge", swapItem.id), { order: currentOrder });
-    await init();
+    try {
+        await api('updateOrders', {
+            updates: [
+                { id: item._id, order: swapOrder },
+                { id: swapItem._id, order: currentOrder }
+            ]
+        });
+        await init();
+    } catch (e) {
+        console.error("Error moving item: ", e);
+        alert("Error moving item: " + (e.message || e));
+    }
 };
 
 window.exportCurrentView = () => {
@@ -636,7 +654,7 @@ window.exportCurrentView = () => {
     const questionsContainer = document.getElementById('modalQuestionList');
     const clone = questionsContainer.cloneNode(true);
     clone.querySelectorAll('.sol-btn, .sol-container, .action-btn').forEach(el => el.remove());
-    
+
     const htmlContent = `<!DOCTYPE html><html><head><meta charset="UTF-8">
     <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
     <style>body { font-family: sans-serif; padding: 40px; } .knowledge-header-tip { background: #f9f0ff; border: 1px solid #d3adf7; padding: 15px; border-radius: 8px; margin-bottom: 20px; } .q-focus-card { border: 1px solid #eee; padding: 20px; margin-bottom: 20px; border-radius: 10px; white-space: pre-wrap; }</style></head><body>${knowledgeElem.innerHTML}${clone.innerHTML}</body></html>`;
